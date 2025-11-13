@@ -1,0 +1,363 @@
+\documentclass[]{ceurart}
+
+\usepackage{graphicx}
+\usepackage{listings}
+\usepackage{hyperref}
+\usepackage[main=english,greek]{babel}
+\usepackage{textalpha}
+
+\begin{document}
+
+\begin{frontmatter}
+
+\title{CaseConnect: Cross-Lingual Legal Case Retrieval with
+Semantic Embeddings and Structure-Aware Segmentation}
+
+\author[1]{Leonardo Zilli}[
+  orcid=0009-0007-4127-4875,
+  email=leonardo.zilli@studio.unibo.it
+]
+\author[1]{Lou-Anne Olivier}[
+  email=louanne.olivier@studio.unibo.it
+]
+\author[1]{Coco Krumsick}[
+  email=coco.krumsick@studio.unibo.it
+]
+\author[2,3]{Simone Vagnoni}[
+  orcid=0009-0008-8296-8299,
+  email=simone.vagnoni3@unibo.it
+]
+
+\address[1]{University of Bologna, Via Zamboni 33, 40126 Bologna, Italy}
+\address[2]{LAST-JD, University of Bologna, Via Zamboni 33, 40126 Bologna, Italy}
+\address[3]{OEG, Universidad Politécnica de Madrid, Avda. Montepríncipe, s/n Boadilla del Monte, 28660, España}
+
+\begin{abstract}
+Access to justice across jurisdictions remains a critical challenge for legal professionals navigating heterogeneous legal systems. This paper presents CaseConnect, a legal information retrieval system designed to facilitate cross-jurisdictional case comparison through a hybrid methodology that integrates manual legal expertise with automated text processing. We address the inherent complexity of legal documents across multiple jurisdictions by implementing a legally-supervised sectioning framework that identifies and structures factual sections from court decisions in diverse formats and languages. Our approach leverages the BGE-M3 embedding model to generate semantically meaningful representations of legal texts while preserving their structural integrity. We detail our hybrid methodology combining legal expertise with technical automation, the data processing pipeline handling heterogeneous formats from HUDOC, CJEU, and CODICES databases, and our compliance framework addressing GDPR and EU AI Act requirements. The system demonstrates the feasibility of building legally-grounded AI tools that enhance access to justice by enabling efficient identification of similar cases across different legal traditions, supporting comparative legal research and promoting consistency in human rights adjudication.
+\end{abstract}
+
+\begin{keywords}
+Legal Information Retrieval \sep Cross-Jurisdictional Comparison \sep Semantic Embeddings \sep Document Sectioning \sep Access to Justice \sep Legal AI
+\end{keywords}
+
+\maketitle
+
+\end{frontmatter}
+
+\section{Introduction}
+
+The globalization of legal practice has created an urgent need for tools that enable efficient cross-jurisdictional legal research. Legal professionals confronting human rights cases, environmental litigation, or transnational disputes must navigate a landscape characterized by linguistic diversity, varying legal traditions, and heterogeneous document structures. Traditional keyword-based search systems prove inadequate for this task\cite{kim2025legalsearchlm}, failing to capture semantic similarity across languages and legal terminologies while neglecting the structural organization that defines legal reasoning.
+
+The challenge of cross-jurisdictional legal comparison extends beyond mere translation. Legal texts require preservation of structural context, recognition that absence of precedent carries meaning, and understanding that semantic similarity does not automatically indicate legal relevance. As noted in legal informatics methodology, applying artificial intelligence techniques without accounting for these legal specificities risks producing technically sophisticated but legally unreliable systems.
+
+CaseConnect addresses these challenges through a hybrid approach that integrates manual legal expertise with automated natural language processing. Our methodology recognizes that legal texts demand precision, contextual understanding, and interpretive nuance that cannot be fully captured through automation alone. Simultaneously, we acknowledge that manual analysis cannot scale to the volume of legal documents requiring examination across multiple jurisdictions.
+
+This paper makes three principal contributions. First, we present a hybrid sectioning methodology that combines manual legal analysis of structural patterns with automated implementation across large datasets. Second, we demonstrate an implementation of multilingual semantic embeddings specifically designed for legal text retrieval that respects jurisdictional boundaries and temporal evolution. Third, we provide a compliance framework addressing data protection and AI regulation requirements, establishing a model for responsible legal AI development.
+
+Our work directly responds to the access to justice challenges identified by the legal technology community. By enabling efficient identification of similar cases across jurisdictions, CaseConnect supports legal professionals in discovering relevant precedents, identifying patterns of human rights violations, and promoting consistency in adjudication while reducing the time and resources required for comparative legal research.
+
+\section{Related Work}
+
+Legal information retrieval has evolved significantly from traditional Boolean search systems to modern semantic approaches. Savelka and Ashley\cite{savelka2018segmenting} demonstrated the importance of functional segmentation in legal documents, showing that section-specific retrieval improves accuracy in legal search systems. Their work on segmenting U.S. court decisions into functional parts provides a foundation for understanding how structural preservation enhances retrieval quality.
+
+The application of transformer-based models to legal text has gained considerable attention. Chalkidis et al.\cite{chalkidis2020legalbert} introduced LEGAL-BERT, demonstrating that domain-specific pre-training substantially improves performance on legal tasks. However, these models typically focus on English-language legal texts and do not address the multilingual, multi-jurisdictional challenges we encounter in European legal contexts. Recent multilingual legal benchmarks such as MultiLegalPile\cite{niklaus2023multilegalpile} and LexTreme\cite{niklaus2023lextreme} have begun to address this gap, providing resources for training and evaluating models across multiple legal languages and jurisdictions.
+
+Recent work in multilingual embeddings has shown promising results. The BGE-M3 model by Chen et al.\cite{chen2024bgem3} demonstrates state-of-the-art performance across 100+ languages with support for long contexts up to 8,192 tokens. This capability proves essential for legal documents, which often exceed the token limits of earlier transformer models. The model's multi-functionality, supporting dense retrieval, sparse retrieval, and multi-vector approaches, offers flexibility for different retrieval scenarios.
+
+Jackson et al.\cite{jackson2003information} explored information extraction from case law and retrieval of prior cases, establishing foundational techniques for automated case analysis. Their work emphasizes the importance of structured extraction for improving retrieval precision, a principle we extend through our legally-supervised sectioning approach.
+
+In the European context, the Akoma Ntoso standard for legal document representation provides a framework for structured legal text encoding. Palmirani and Vitali\cite{palmirani2011akoma} demonstrate how this XML-based standard facilitates interoperability and machine-readable legal documents. While our current implementation does not yet fully integrate Akoma Ntoso, we identify it as a crucial component for future development.
+
+Recent work on cross-lingual legal information retrieval has demonstrated the challenges of multilingual legal search. The LexCLiPR dataset by Santosh et al.\cite{santosh2025lexclipr} provides a benchmark for cross-lingual paragraph retrieval from legal judgments, while work on statutory article retrieval for Taiwan\cite{hsu2024crosslingual} addresses bilingual legal question answering. These efforts complement our focus on fact-based cross-jurisdictional comparison.
+
+Existing legal research platforms such as Westlaw, LexisNexis, and HUDOC provide valuable search capabilities but primarily rely on metadata and keyword matching. These systems lack semantic understanding and do not facilitate the type of fact-based cross-jurisdictional comparison that legal professionals require for comparative analysis. Our work builds upon these foundations while addressing their limitations through semantic embeddings and structural analysis.
+
+\section{Methodology: A Hybrid Approach to Legal Text Processing}
+
+\subsection{Legal Supervision of Document Sectioning}
+
+The cornerstone of CaseConnect's methodology lies in recognizing that legal texts cannot be processed as generic documents. We adopted a hybrid approach integrating manual legal expertise with technical automation, acknowledging that the precision, contextual understanding, and interpretive nuance required for legal texts cannot be fully captured through automation alone.
+
+We began with manual analysis of a representative sample of judicial decisions to identify structural patterns and common wording used to present factual content. This analysis, conducted by legal experts within our team, served as the foundation for broader technical implementation. The insights gained were systematically documented and implemented into the dataset by the technical team, allowing structured sectioning to be applied across the entire corpus.
+
+This hybrid methodology proved essential during the Digital Future of Justice Hackathon 2.0, where comprehensive legal review supported development of a sectioning model that is both technically robust and grounded in legal reasoning. When tests were conducted, the technical team could directly retrieve the information needed without requiring additional legal consultation for each document.
+
+\subsection{Addressing Heterogeneity Across Jurisdictions}
+
+The primary challenge in legal supervision was the substantial heterogeneity of legal documents across the available datasets representing many different jurisdictions. These differences required careful mapping to ensure accurate sectioning.
+
+Factual sections of court decisions are introduced using varying headings and stylistic conventions that differ by language, legal tradition, and institutional practice. We documented the following variations:
+
+\begin{itemize}
+    \item \textbf{Generic English terminology}: "The Facts"
+    \item \textbf{Generic French terminology}: "En Fait"
+    \item \textbf{Belgium Court of Cassation}: "Objet du recours et procédure"
+    \item \textbf{Court of Justice of the European Union}: "The main proceedings and the question referred for a preliminary ruling"
+    \item \textbf{European Court of Human Rights (French)}: "Les circonstances de l'espèce"
+    \item \textbf{Greek courts}: "\foreignlanguage{greek}{Αποφασίσθηκε ότι}"
+\end{itemize}
+
+These differences required particular attention and represent an essential step in ensuring sectioning accuracy across multiple jurisdictions. Visual formatting elements such as font size, boldface, italics, and spatial organization often provide useful indicators for identifying section breaks. We integrated these non-textual cues into our system logic to increase reliability.
+
+\subsection{Accounting for Temporal Evolution}
+
+Temporal evolution in case structure represented another layer of complexity. Several jurisdictions have reformed their drafting of decisions over time, creating substantial changes in terminology and section placement. For instance, a reform in France in 2019 significantly altered the format of judgments, necessitating inclusion of both pre- and post-reform cases in our analysis.
+
+To account for these shifts, we compared older and more recent judgments from multiple jurisdictions, including Moldova, Romania, Azerbaijan, and the ECHR, developing a sectioning framework that accommodates these historical variations. This temporal awareness ensures our system remains effective across the full chronological range of available decisions.
+
+\section{Technical Implementation}
+
+\subsection{System Architecture}
+
+CaseConnect follows a client-server architecture with clear separation between offline preprocessing and runtime retrieval operations. This design choice addresses the computational intensity of processing large legal document corpora while maintaining responsive user experience.
+
+\subsubsection{Backend Architecture}
+
+The backend is built on Flask 2.0.1, providing a lightweight REST API with two primary endpoints: \texttt{/api/health} for system status monitoring and \texttt{/api/query} for case retrieval. The system initializes the BGE-M3 embedding model at startup with FP16 mixed precision computation for memory efficiency.
+
+The core retrieval system leverages pre-computed embeddings stored as NumPy arrays (\texttt{.npy} format) alongside JSON metadata files. This approach separates the computationally expensive document processing from latency-sensitive retrieval operations. The \texttt{EmbeddingManager} class handles loading embeddings and metadata from disk, managing multiple datasets simultaneously, and executing similarity searches across jurisdictions.
+
+We implemented a dual retrieval strategy for flexibility: the primary system uses BGE-M3 embeddings loaded from pre-computed files, while an alternative \texttt{CaseProcessor} implementation uses the SentenceTransformer library with the paraphrase-multilingual-mpnet-base-v2 model. This dual approach provides fallback mechanisms and allows comparative evaluation of embedding quality across different model architectures.
+
+\subsubsection{Frontend Architecture}
+
+The frontend is a React 18.2.0 single-page application built with Create React App, styled using Tailwind CSS 3.3.3 and Radix UI primitives for accessible component composition. Key components include:
+
+\begin{itemize}
+    \item \textbf{CaseSearch}: Main search interface with natural language query input, multi-jurisdiction selector with toggleable buttons, and date range picker
+    \item \textbf{CaseCard}: Result display component showing case title, dataset identifier, similarity score, and text preview (first 300 characters)
+    \item \textbf{API Client}: REST client managing communication with the backend, including error handling and environment-based configuration
+\end{itemize}
+
+The interface prioritizes accessibility and usability for legal professionals, with keyboard navigation support (Enter key for search), clear visual feedback for loading states, and responsive design across devices.
+
+\subsection{Offline Preprocessing Pipeline}
+
+Due to the computational intensity of processing heterogeneous legal documents across multiple jurisdictions, we adopted a two-stage architecture separating preprocessing from retrieval.
+
+\subsubsection{Document Processing}
+
+The offline preprocessing pipeline, executed during dataset preparation, handles:
+
+\begin{itemize}
+    \item \textbf{Text Extraction}: Format-specific parsers extract text from HTML (HUDOC, CODICES), PDF (various national courts), and DOCX formats, handling diverse character encodings and document structures
+    \item \textbf{Legally-Supervised Sectioning}: Application of the sectioning rules developed through legal expertise (Section 3) to identify and extract factual sections, legal reasoning, and conclusions
+    \item \textbf{Metadata Extraction}: Capture of jurisdiction identifiers, dates, court levels, article references, and other structured information
+\end{itemize}
+
+This pipeline leverages parallel processing and GPU acceleration to handle large document volumes efficiently, though the implementation details remain outside the production deployment for operational simplicity.
+
+\subsubsection{Embedding Generation}
+
+Embeddings are generated in batch during preprocessing using the BGE-M3 model. The model's 8,192-token context window accommodates lengthy legal sections without truncation. For documents exceeding this limit, we implement intelligent chunking that preserves sentence boundaries and legal structure.
+
+Each document's sections (facts, reasoning, conclusions) are embedded separately, preserving the structural organization essential for legal comparison. This section-level granularity enables more precise retrieval, as practitioners can compare factual circumstances across jurisdictions without interference from potentially dissimilar legal reasoning.
+
+The resulting embeddings and metadata are stored in a structured format:
+
+\begin{verbatim}
+data/embeddings/
+  └── {dataset_name}/
+      ├── embeddings_final.npy    # NumPy array of embeddings
+      └── metadata_final.json      # Corresponding metadata
+\end{verbatim}
+
+This organization facilitates efficient loading, version management, and selective dataset activation.
+
+\subsection{Runtime Retrieval Mechanism}
+
+The retrieval process executes in three stages:
+
+\textbf{Query Encoding}: User queries are converted into embeddings using the same BGE-M3 model with identical preprocessing, ensuring consistency in the semantic space. The model processes queries with the same multilingual capabilities applied to documents.
+
+\textbf{Similarity Computation}: Cosine similarity is computed via dot product between the query embedding and all document embeddings:
+
+\begin{equation}
+\text{similarity}(q, d) = \vec{q} \cdot \vec{d}
+\end{equation}
+
+Since embeddings are L2-normalized, the dot product directly yields cosine similarity. This operation is efficiently vectorized using NumPy, enabling rapid comparison across thousands of documents.
+
+\textbf{Ranking and Filtering}: Results are ranked by similarity score and can be filtered by:
+\begin{itemize}
+    \item Jurisdiction (HUDOC, CJEU, CODICES, national courts)
+    \item Date range (customizable start and end dates)
+    \item Minimum similarity threshold (default: no threshold)
+\end{itemize}
+
+The system returns the top-k results (default k=5) across all selected datasets, merging and re-ranking to ensure the most relevant cases surface regardless of jurisdiction.
+
+\subsection{Embedding Models}
+
+\subsubsection{BGE-M3 as Primary Model}
+
+We selected the BGE-M3 (BAAI General Embedding for Multi-Linguality, Multi-Functionality, and Multi-Granularity) model by Chen et al.\cite{chen2024bgem3} as our primary embedding system due to its specific advantages for legal text processing:
+
+\begin{itemize}
+    \item \textbf{Multilingual Support}: Native handling of 100+ languages without translation, crucial for European legal documents spanning numerous languages
+    \item \textbf{Long Context Window}: 8,192-token capacity accommodates lengthy legal texts without aggressive truncation
+    \item \textbf{Multi-Functionality}: Support for dense retrieval (used in our implementation), sparse retrieval, and multi-vector approaches for potential future enhancements
+    \item \textbf{Domain Adaptability}: Pre-training on diverse corpora enables reasonable performance on specialized legal terminology
+\end{itemize}
+
+The model is loaded with FP16 precision (\texttt{use\_fp16=True}), reducing memory footprint by approximately 50\% while maintaining retrieval quality. This optimization proves essential for deployment on resource-constrained servers.
+
+\subsubsection{Alternative SentenceTransformer Implementation}
+
+The alternative \texttt{CaseProcessor} implementation uses the paraphrase-multilingual-mpnet-base-v2 model from the SentenceTransformer library. This model offers:
+
+\begin{itemize}
+    \item Robust cross-lingual semantic similarity
+    \item Lower computational requirements
+    \item Simpler deployment without custom model dependencies
+\end{itemize}
+
+While not used in production, this implementation provides a fallback strategy and enables comparative evaluation of retrieval performance across embedding architectures.
+
+\subsection{Deployment Configuration}
+
+CaseConnect is containerized using Docker with separate containers for frontend and backend services. The deployment architecture differs between development and production environments:
+
+\textbf{Development Configuration} (\texttt{docker-compose.yml}):
+\begin{itemize}
+    \item Frontend served on port 3000 using React development server
+    \item Backend served on port 8080 using Flask's development server
+    \item Live code reloading for rapid iteration
+    \item Volume mounting for embeddings data
+\end{itemize}
+
+\textbf{Production Configuration} (\texttt{docker-compose.prod.yml}):
+\begin{itemize}
+    \item Frontend built and served via Nginx on port 80/443
+    \item Backend served using Gunicorn with 4 workers on port 5000
+    \item Non-root user execution for security
+    \item Health checks and automatic restart policies
+    \item Persistent volume mounting for embeddings
+    \item SSL certificate integration
+\end{itemize}
+
+This containerized approach ensures consistent deployment across different environments, facilitates horizontal scaling through multiple backend workers, and simplifies version management and rollback procedures.
+
+\section{Regulatory Compliance Framework}
+
+\subsection{Data Protection by Design and by Default}
+
+In developing CaseConnect, we prioritized compliance with EU regulatory frameworks, particularly the General Data Protection Regulation (GDPR) and the EU Artificial Intelligence Act. Following Article 25 of the GDPR, we applied the principle of "data protection by design and by default," integrating privacy and security measures into every development stage.
+
+\subsubsection{GDPR Compliance}
+
+Our GDPR compliance strategy addresses Articles 5 and 28, which govern lawful, fair, and transparent processing of personal data and the responsibilities of data controllers and processors.
+
+\textbf{Data Minimization and Purpose Limitation}: We collect and process only essential data for legitimate purposes. Court decisions are processed for their legal content; personal data appearing in cases is not used for any purpose beyond enabling legal research.
+
+\textbf{Transparency and User Control}: Clear communication explains how user data is handled. Consent mechanisms give users meaningful control over their information. The system provides transparent documentation of data usage and processing.
+
+\textbf{Processor Agreements}: We established agreements with external data processors and verified that all third-party components, including open-source libraries, comply with GDPR standards.
+
+\textbf{Technical and Organizational Measures}: Strong security measures safeguard user data against unauthorized access or misuse. Regular compliance reviews and data protection impact assessments maintain accountability and ensure ongoing conformity with GDPR obligations.
+
+\subsubsection{AI Act Compliance}
+
+In line with the forthcoming EU AI Act, we designed CaseConnect to meet the requirements of Articles 6, 10, 13, 14, and 27, as well as Annex III. We conducted a thorough assessment to determine whether the system qualifies as a high-risk AI application under Article 6 and Annex III, focusing on its potential impact on user rights and the accuracy of its legal information retrieval functions.
+To satisfy Article 10, we ensured that all datasets used for model training are of high quality, representative, and free from discriminatory bias. In compliance with Article 13, we maintain transparency by documenting AI functionalities and informing users when they interact with AI-driven features. Furthermore, Article 14 obligations are met through human oversight mechanisms that allow legal experts to review and, when necessary, correct system outputs.
+
+
+\section{Future Development Directions}
+
+\subsection{Advanced Filtering and Comparative Analysis}
+
+We aim to extend CaseConnect functionality by implementing more granular filtering systems enabling users to refine queries by jurisdiction, time period, specific articles, and case outcomes. This will allow more precise retrieval of relevant case materials.
+
+A planned comparative analysis feature will allow users to view and contrast how similar facts are treated across different jurisdictions. This functionality will support deeper legal reasoning and systematic comparative legal research, enabling identification of patterns in human rights adjudication and cross-jurisdictional trends.
+
+\subsection{Integration of Akoma Ntoso}
+
+Future development will integrate the Akoma Ntoso standard for legal document representation. This integration offers several advantages:
+
+\textbf{Standardized Structure}: Consistent representation of legal documents across jurisdictions facilitates more accurate extraction and comparison.
+
+\textbf{Semantic Markup}: Tags for legal elements such as citations, dates, parties, and legal provisions enable more sophisticated analysis.
+
+\textbf{Enhanced Interoperability}: XML-based standardization facilitates integration with other legal information systems.
+
+\textbf{Citation Network Analysis}: Standardized citation markup enables building citation graphs and analyzing relationships between cases across jurisdictions.
+
+Implementation will involve developing parsers to convert extracted documents into Akoma Ntoso format, updating the data extraction pipeline to use Akoma Ntoso tags for section identification, and leveraging structured information to generate enriched embeddings incorporating semantic tags.
+
+\subsection{Real-Time Document Processing}
+
+While the current production system relies on pre-computed embeddings for retrieval efficiency, we plan to develop capabilities for incremental document addition and real-time processing. This will involve implementing a document ingestion queue, on-demand embedding generation for new cases, and dynamic index updates without full system redeployment. Potential approaches include:
+
+\begin{itemize}
+    \item Implementing an asynchronous job queue for background embedding generation
+    \item Developing incremental vector index updates using approximate nearest neighbor structures
+    \item Creating a hot-reload mechanism for new embeddings without service interruption
+    \item Establishing automated pipelines monitoring official legal databases for new case publications
+\end{itemize}
+
+This enhancement will reduce the latency between case publication and system availability, making CaseConnect more suitable for practitioners requiring access to the most recent jurisprudence.
+
+\subsection{Performance Evaluation}
+
+Rigorous evaluation remains a priority for future work. We plan to employ standard information retrieval metrics including precision, recall, and mean average precision (MAP). Evaluation will involve creating a benchmark dataset with representative legal queries and expert annotations, conducting baseline comparisons with traditional keyword-based search and existing legal retrieval systems, and performing user studies to assess usability and effectiveness.
+
+\section{Discussion}
+
+\subsection{Balancing Automation and Legal Expertise}
+
+CaseConnect's hybrid methodology demonstrates that effective legal AI requires careful integration of domain expertise with technical capabilities. Our experience confirms that purely automated approaches risk missing crucial legal distinctions, while purely manual approaches cannot scale to the volume of documents requiring analysis.
+
+The legal supervision of sectioning proved essential not only for accuracy but also for user trust. Legal professionals are more likely to adopt tools they understand and can verify. By grounding our technical implementation in recognizable legal structures, we make the system's operation transparent and its results interpretable.
+
+It is important to note that the legally-supervised sectioning methodology we developed during the hackathon informs the offline preprocessing pipeline rather than runtime operations. This separation allows the system to benefit from expert legal analysis during corpus preparation while maintaining computational efficiency during user interactions. The preprocessing scripts, which implement the sectioning rules across diverse document formats, represent a significant engineering effort not included in the production deployment but essential to the system's effectiveness.
+
+\subsection{Multilingual and Multi-Jurisdictional Challenges}
+
+Working across multiple languages and legal traditions revealed that semantic similarity, while necessary, is insufficient for legal comparison. Context matters: the same phrase may have different legal meanings in different jurisdictions, temporal periods, or procedural contexts.
+
+Our section-based approach partially addresses this challenge by ensuring comparisons occur between functionally similar document parts. However, full solution requires ongoing legal supervision and potentially jurisdiction-specific fine-tuning of embedding models.
+
+\subsection{Access to Justice Implications}
+
+CaseConnect contributes to access to justice by reducing barriers to cross-jurisdictional legal research. Smaller legal organizations and individual practitioners gain access to research capabilities previously available only to well-resourced international law firms. This democratization of legal knowledge supports more equitable participation in transnational legal processes.
+
+The system's focus on factual similarity enables identification of patterns that might otherwise remain invisible. Systematic analysis of how different jurisdictions address similar factual scenarios can reveal inconsistencies in human rights protection and inform policy development.
+
+\subsection{Limitations and Ethical Considerations}
+
+We acknowledge several limitations in the current implementation. First, the production system loads embeddings from pre-computed files rather than processing documents in real-time. While this approach provides fast retrieval performance and responsive user experience, it means that adding new documents requires re-running the offline preprocessing pipeline and redeploying the embeddings. This creates a latency between case publication and availability in the system. Future work will explore incremental embedding updates and real-time document processing capabilities to reduce this gap.
+
+Second, our current implementation does not yet fully integrate the Akoma Ntoso standard for legal document representation, limiting the sophistication of structural analysis and citation network extraction. The section-level embeddings preserve basic document structure but do not yet capture the rich semantic markup that Akoma Ntoso enables.
+
+Third, the system requires ongoing maintenance to accommodate evolving document formats and legal terminology. Different jurisdictions periodically reform their case publication practices, necessitating updates to the sectioning rules and preprocessing pipeline. We address this through the hybrid methodology combining legal expertise with technical automation, but scalability remains a consideration.
+
+Fourth, evaluation has been primarily qualitative, conducted during the hackathon development cycle and through iterative testing with sample queries. Quantitative benchmarking with expert annotations, systematic precision-recall analysis, and controlled user studies remain important future work. Establishing gold-standard datasets for cross-jurisdictional legal retrieval presents its own challenges, as relevance judgments require deep legal expertise and may vary among practitioners.
+
+Ethically, we recognize risks of over-reliance on automated systems in legal contexts. CaseConnect is designed as a research tool supporting human judgment, not replacing it. The system facilitates discovery of potentially relevant cases but cannot assess legal precedential value, evaluate jurisdictional applicability, or account for doctrinal nuances that affect case interpretation. Clear communication of these limitations is essential to responsible deployment.
+
+We also acknowledge that retrieval based on factual similarity, while valuable for comparative research, does not capture differences in legal frameworks, procedural contexts, or interpretive approaches that may render factually similar cases legally distinguishable. Legal professionals must exercise independent judgment in evaluating the relevance and applicability of retrieved cases to their specific situations.
+
+Finally, the system's effectiveness depends on the quality and representativeness of the document corpus. Gaps in coverage, bias in case selection, or inconsistencies in document formatting can affect retrieval quality. We prioritize using authoritative sources (HUDOC, CJEU, CODICES) but recognize that even official databases may have limitations in coverage or metadata quality.
+
+\section{Conclusion}
+
+CaseConnect demonstrates the feasibility and value of combining legal expertise with advanced natural language processing for cross-jurisdictional legal research. Our hybrid methodology, integrating manual legal analysis of document structure with automated processing and semantic embedding, produces a system that respects the complexity of legal texts while achieving the scale necessary for practical utility.
+
+The system's compliance framework, addressing GDPR and EU AI Act requirements from the design stage, establishes a model for responsible legal AI development. By prioritizing transparency, data protection, and human oversight, we demonstrate that legal technology can advance access to justice while maintaining ethical standards and regulatory compliance.
+
+Future work will focus on integrating Akoma Ntoso for enhanced document representation, conducting rigorous quantitative evaluation, expanding the comparative analysis functionality, and extending coverage to additional jurisdictions and languages. We invite the legal informatics community to engage with our approach, contribute to its development, and adapt its methodology to other legal domains.
+
+Through tools like CaseConnect, we move toward a future where legal professionals can efficiently navigate the complexity of multi-jurisdictional legal landscapes, ultimately supporting more consistent, informed, and equitable administration of justice across borders.
+
+\section*{Acknowledgments}
+
+We thank the Council of Europe for the opportunity to develop this project in the context of the Digital Future of Justice 2.0 Hackathon, held November 15-17, 2024 in Bologna, where CaseConnect was awarded second place. We are grateful to the organization committee, and particularly to Prof. M. Palmirani, S. Sapienza, and M. Corazza for providing the framework and valuable guidance throughout the competition. This work builds upon the collaborative spirit of the hackathon and the shared commitment to advancing access to justice through technology.
+
+\section*{Declaration on Generative AI}
+
+ During the preparation of this work, the authors used Claude 4.5 in order to: Compile some sections, grammar and spelling check. After using these tools, the authors reviewed and edited the content as needed and take full responsibility for the publication's content.
+
+\bibliography{references}
+
+
+\end{document}
